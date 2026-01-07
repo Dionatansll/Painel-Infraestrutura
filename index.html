@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Painel Infraestrutura</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+    * { margin:0; padding:0; box-sizing:border-box; font-family:Arial,sans-serif; }
+
+    /* CORREÇÃO: Removida a chave extra no body */
+    body {
+        background: url('https://www.cloudmasters.es/wp-content/uploads/2023/01/telecos.jpg') no-repeat center center fixed;
+        background-size: cover;
+    }
+    
+    body::before {
+        content:"";
+        position:fixed;
+        inset:0;
+        background:rgba(0,0,0,.75); /* Escurecido para melhor leitura */
+        z-index:-1;
+    }
+
+    /* LOGIN */
+    .login { height:100vh; display:flex; justify-content:center; align-items:center; }
+    .login-box { background:rgba(0,0,0,.85); padding:35px; border-radius:10px; width:320px; color:#fff; text-align: center; }
+    .login-box input, .login-box button { width:100%; padding:12px; margin-top:10px; border-radius: 5px; border: none; }
+    .login-box button { background:#00c3ff; cursor:pointer; font-weight:bold; color: #000; }
+
+    /* DASHBOARD */
+    #dashboard { display:none; height:100vh; }
+    .main { display:flex; height:100%; }
+
+    /* SIDEBAR */
+    .sidebar { width:240px; background:#0b1320; color:white; padding:20px; }
+    .sidebar h2 { text-align:center; margin-bottom:25px; color: #00c3ff; }
+    .sidebar li { list-style:none; padding:12px; background:#121c2e; margin-bottom:10px; border-radius:5px; cursor:pointer; transition: 0.3s; }
+    .sidebar li:hover { background:#1a2945; padding-left: 20px; }
+
+    /* CONTENT */
+    .content { flex:1; padding:30px; background:#f4f6f9; overflow:auto; }
+    .page { display:none; }
+    .page.active { display:block; }
+
+    /* CARDS */
+    .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:20px; }
+    .card { background:white; padding:20px; border-radius:10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+    .ok { color:green; font-weight:bold; }
+    .alerta { color:orange; font-weight:bold; }
+
+    /* TABELA */
+    input[type="text"] { padding:10px; width:100%; max-width: 400px; margin-bottom:15px; border: 1px solid #ccc; border-radius: 5px; }
+    table { width:100%; border-collapse:collapse; background:white; }
+    th, td { padding:12px; border-bottom:1px solid #ddd; text-align:left; }
+    th { background:#e9ecef; }
+
+    /* ESTILOS ADICIONADOS PARA RETIFICADORAS */
+    .btn-group { margin-bottom: 20px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn-marca { 
+        padding: 10px 15px; 
+        background: #0b1320; 
+        color: white; 
+        border: 1px solid #00c3ff; 
+        border-radius: 5px; 
+        cursor: pointer; 
+        font-weight: bold;
+        transition: 0.3s;
+    }
+    .btn-marca:hover { background: #00c3ff; color: #000; }
+    .critico { color:red; font-weight:bold; }
+</style>
+</head>
+
+<body>
+
+<div class="login" id="login">
+    <div class="login-box">
+        <h2>Painel Infraestrutura</h2>
+        <input id="user" placeholder="Usuário">
+        <input id="pass" type="password" placeholder="Senha">
+        <button onclick="logar()">Acessar Sistema</button>
+        <p style="font-size:12px;margin-top:15px;color:#aaa;">Acesso: admin / 123</p>
+    </div>
+</div>
+
+<div id="dashboard">
+    <div class="main">
+        <div class="sidebar">
+            <h2>Infraestrutura</h2>
+            <li onclick="showPage('home')">🏠 Dashboard</li>
+            <li onclick="showPage('pops')">📡 POPs</li>
+            <li onclick="showPage('energia')">⚡ Energia</li>
+            <li onclick="showPage('temperatura')">🌡️ Temperatura</li>
+            <li onclick="showPage('acessopops')">🔐 Acesso Pops</li>
+            <li onclick="showPage('geradoresnobreaks')">🗄️Geradores-Nobreaks </li>
+            <li onclick="showPage('baterias')">🔋Banco de Baterias </li>
+            <li onclick="logout()">🚪 Sair</li>
+        </div>
+
+        <div class="content">
+            <div id="home" class="page active">
+                <h1>Visão Geral da Rede</h1>
+                <div class="cards">
+                    <div class="card"><h3>📡 POPs Ativos</h3><p class="ok" id="totalPops">Carregando...</p></div>
+                    <div class="card"><h3>⚡ Energia</h3><p class="ok">Sistemas Normais</p></div>
+                    <div class="card"><h3>🌡️ Temperatura</h3><p class="alerta">Alta em: BA-EUS-A01</p></div>
+                </div>
+            </div>
+
+            <div id="pops" class="page">
+                <h1>📡 Gerenciamento de POPs</h1>
+                <input type="text" id="busca" placeholder="Filtrar por nome ou estado..." onkeyup="filtrar()">
+                <table id="tabelaPops">
+                    <thead>
+                        <tr><th>Nome do POP</th><th>Status Operacional</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div id="energia" class="page">
+                <h1>⚡ Monitoramento Elétrico</h1>
+                <p style="margin-bottom: 15px;">Selecione uma marca para filtrar o status:</p>
+                
+                <div class="btn-group">
+                    <button class="btn-marca" onclick="filtrarEnergia('Todos')">Todos</button>
+                    <button class="btn-marca" onclick="filtrarEnergia('Huawei')">Huawei</button>
+                    <button class="btn-marca" onclick="filtrarEnergia('ZTE')">ZTE</button>
+                    <button class="btn-marca" onclick="filtrarEnergia('CPS')">CPS</button>
+                    <button class="btn-marca" onclick="filtrarEnergia('SPS')">SPS</button>
+                    <button class="btn-marca" onclick="filtrarEnergia('XPS')">XPS</button>
+                </div>
+
+                <table id="tabelaEnergia">
+                    <thead>
+                        <tr><th>Fabricante</th><th>Status</th><th>Tensão</th></tr>
+                    </thead>
+                    <tbody id="corpoEnergia"></tbody>
+                </table>
+            </div>
+
+            <div id="temperatura" class="page">
+                <h1>🌡️ Temperatura</h1>
+                <p style="margin-bottom: 15px;">Selecione uma marca para filtrar o status:</p>
+                
+                <div class="btn-group">
+                    <button class="btn-marca">Ambiente</button>
+                    <button class="btn-marca">Interna SW</button>
+                    <button class="btn-marca">Interna OLT</button>
+                    <button class="btn-marca">Ar condicionados</button>
+                    <button class="btn-marca">BTS</button>
+                </div>
+                <p>Monitoramento térmico dos racks e salas de equipamentos.</p>
+            </div>
+
+            <div id="acessopops" class="page"><h1>🔐 Acesso Pops</h1><p>Controle de entrada técnica.</p></div>
+            <div id="geradoresnobreaks" class="page"><h1>🗄️ Geradores-Nobreaks</h1><p>Status de autonomia.</p></div>
+            <div id="baterias" class="page"><h1>🔋 Banco de Baterias</h1><p>Monitoramento de carga.</p></div>
+
+        </div>
+    </div>
+</div>
+
+<script>
+const users = { admin: "123" };
+const pops = [
+  "BA-EUS-A01 (EUNAPOLIS)", "BA-IBH-A01 (ITABELA)", "BA-IMJ-A01 (ITAMARAJU)", "BA-TAF-A01 (TEIXEIRA DE FREITAS) LOJA",
+  "BA-TAF-A02 (TEIXEIRA DE FREITAS) HOTEL", "ES-ACZ-A01 (ARACRUZ)", "ES-ACZ-A02 (COQUEIRAL)", "ES-BJO-A01 (BOM JESUS)",
+  "ES-AHE-A01 (ANCHIETA)", "ES-ALR-A01 (POP ALEGRE)", "ES-AVQ-A01 (ATILIO VIVACQUA)", "ES-CCA-A01 (POLITINTAS)",
+  "ES-CCA-A02 (CONTORNO)", "ES-CIM-A03 (ESCRITORIO)", "ES-CIM-A04 (NOVO)", "ES-CNA-A01 (COLATINA)",
+  "ES-CRPN-A01 (CARAPINA)", "ES-CSE-A02 (CASTELO)", "ES-DGM-A03 (DOMINGOS MARTINS)", "ES-GRI-A01 (GUARAPARI)",
+  "ES-IBTN-A01 (ITABATA)", "ES-IIU-A01 (IBIRACU)", "ES-LNS-A01 (LINHARES)", "ES-MAFL-A01 (MARECHAL)",
+  "ES-MRZS-A01 (MARATAIZES)", "ES-NOAL-A01 (NOVA ALMEIDA)", "ES-PKO-A01 (PEDRO CANARIO)", "ES-SEA-A03 (SERRA SEDE)",
+  "ES-SMT-A01 (SAO MATEUS)", "ES-SORT-A01 (SORETAMA)", "ES-VIA-A02 (VIANA)", "ES-VTA-A00 (IX VITORIA)",
+  "ES-VTA-A01 (LONDON)", "ES-VTA-A02 (TRADE)", "ES-VVA-A00 (VILLAGGIO ITAPARICA)", "ES-VVA-A02 (VILA PARK)",
+  "ES-VVA-A03 (CAPUABA)", "ES-VVA-A12 (COBILANDIA)", "ES-VVA-A13 (JOCKEY ITAPARICA)", "ES-VVA-A14 (PASTOR)",
+  "ES-VVA-A15 (SAO CONRADO)", "ES-VVA-A16 (PONTA DA FRUTA)", "ES-VTA-A10 (BIKE)", "ES-ACZ-A07 (GUARANA NOVO)",
+  "ES-ACZ-A04 (JACUPEMBA)", "ES-ACZ-A05 (BARRA DO RIACHO)", "ES-GRI-A02 (GUARAPARI)", "ES-PMA-A01 (PIUMA)",
+  "ES-NVI-A04 (HOTEL/BTS)", "ES-SMT-A02 (GURIRI)", "ES-VTA-A08 (CHURRASCARIA)", "ES-VTA-A09 (SALAO)",
+  "ES-VTA-A11 (VITORIA MALL)", "ES-VTA-A12 (LAGUNA)", "ES-VTA-A13 (CENTRO COMERCIAL SOUZA NEVES)",
+  "ES-VTA-A14 (CENTRO COMERCIAL LARGO DO JARDI)", "ES-VTA-A15 (EXTRABOM JARDIM CAMBURI)", "ES-SEA-A07 (PORTO CANOA)",
+  "ES-SEA-A08 (LARANJEIRAS)", "ES-VVA-A06 (BOBS)", "ES-VVA-A07 (ITAPOÃ)", "ES-VVA-A08 (PRAIA DA COSTA)",
+  "ES-VVA-A09 (GRAN CANAL)", "ES-VVA-A10 (BRISAMAR)", "ES-VVA-A14 (BARRAMARES)", "ES-VVA-A15 (SAO CONRADO)",
+  "ES-IOH-A01 (ICONHA)", "ES-PKN-A01 (PRESIDENTE KENNEDY)", "ES-VTA-A07 (RNP)", "ES-VNI-A01 (VENDA NOVA)",
+  "ES-CNA-A05 (VISTA DA SERRA)", "ES-SEA (SALA CARAPINA)", "RJ-RJO-RJ-BPI-A01 (PIRAI)", "RJ-RJO-RJ-RSD-A01 (RESENDE)",
+  "SP-LNA-A01 (LORENA)", "SP-IAQ-A01 (ITAQUA)", "SP-TTE-A01 (TAUBATE)", "SP-SJC-A01 (SÃO JOSE)", "MG-JFA-A01 (JUIZ DE FORA)"
+];
+
+const retificadoras = [
+    { modelo: "Huawei", status: "Operacional", tensao: "54.2 V" },
+    { modelo: "ZTE", status: "Operacional", tensao: "53.8 V" },
+    { modelo: "CPS", status: "Alerta", tensao: "49.1 V" },
+    { modelo: "SPS", status: "Operacional", tensao: "54.0 V" },
+    { modelo: "XPS", status: "Crítico", tensao: "0.0 V" }
+];
+
+function logar() {
+    const u = document.getElementById("user").value;
+    const p = document.getElementById("pass").value;
+
+    if (users[u] === p) {
+        document.getElementById("login").style.display = "none";
+        document.getElementById("dashboard").style.display = "block";
+        carregarPops();
+        carregarEnergia();
+    } else {
+        alert("Usuário ou senha inválidos");
+    }
+}
+
+function logout() {
+    location.reload(); 
+}
+
+function showPage(id) {
+    document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+    const target = document.getElementById(id);
+    if(target) target.classList.add("active");
+}
+
+function carregarPops() {
+    const tbody = document.querySelector("#tabelaPops tbody");
+    const htmlPops = pops.map(p => `<tr><td>${p}</td><td class="ok">✔ Operacional</td></tr>`).join('');
+    tbody.innerHTML = htmlPops;
+    document.getElementById("totalPops").innerText = pops.length + " Unidades";
+}
+
+function carregarEnergia() {
+    const tbody = document.getElementById("corpoEnergia");
+    tbody.innerHTML = retificadoras.map(r => `
+        <tr>
+            <td><strong>${r.modelo}</strong></td>
+            <td class="${r.status === 'Operacional' ? 'ok' : 'critico'}">${r.status}</td>
+            <td>${r.tensao}</td>
+        </tr>
+    `).join('');
+}
+
+function filtrarEnergia(marca) {
+    const linhas = document.querySelectorAll("#corpoEnergia tr");
+    linhas.forEach(linha => {
+        if (marca === 'Todos') {
+            linha.style.display = "";
+        } else {
+            linha.style.display = linha.innerText.includes(marca) ? "" : "none";
+        }
+    });
+}
+
+function filtrar() {
+    const filtro = document.getElementById("busca").value.toLowerCase();
+    const linhas = document.querySelectorAll("#tabelaPops tbody tr");
+    
+    linhas.forEach(linha => {
+        const texto = linha.innerText.toLowerCase();
+        linha.style.display = texto.includes(filtro) ? "" : "none";
+    });
+}
+</script>
+
+</body>
+</html>
